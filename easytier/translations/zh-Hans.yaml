@@ -1,0 +1,28 @@
+configuration:
+  mode:
+    name: 配置模式
+    description: manual 使用下方手动参数，web 使用控制台下发的网络配置。
+  hostname:
+    name: 节点名称
+    description: 使用字母、数字、点、下划线或短横线。
+  network_name:
+    name: 网络名称
+    description: 手动模式必填，与其他节点完全一致。
+  network_secret:
+    name: 组网密钥
+    description: 手动模式必填，请使用随机长密钥。
+  ipv4:
+    name: 虚拟 IPv4 地址
+    description: 留空自动分配，或填写唯一地址，如 10.144.144.2。
+  peers:
+    name: 初始节点
+    description: 每项一个地址，如 tcp://vpn.example.com:11010。
+  proxy_networks:
+    name: 代理网段
+    description: 留空仅接入节点。填写网段会让组网成员访问相应的局域网设备。
+  listen_port:
+    name: 监听端口
+    description: 手动模式同时监听 TCP 和 UDP。
+  config_server:
+    name: Web 控制台连接地址
+    description: Web 模式必填，粘贴控制台给出的完整连接地址，去掉 -w。

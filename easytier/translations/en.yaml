@@ -1,0 +1,24 @@
+configuration:
+  mode:
+    name: Configuration mode
+    description: Choose manual settings or remote management via web.
+  hostname:
+    name: Node name
+  network_name:
+    name: Network name
+  network_secret:
+    name: Network secret
+  ipv4:
+    name: Virtual IPv4 address
+    description: Leave blank for automatic assignment.
+  peers:
+    name: Initial peers
+    description: One URL per entry, e.g. tcp://vpn.example.com:11010.
+  proxy_networks:
+    name: Advertised IPv4 networks
+    description: Leave empty unless other members should reach LAN devices.
+  listen_port:
+    name: TCP and UDP port
+  config_server:
+    name: Web controller URL
+    description: Enter the complete connection URL without the -w flag.

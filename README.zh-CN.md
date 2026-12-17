@@ -21,6 +21,7 @@
 ## 可用加载项
 
 - **[Chromium](./chromium/README.md)**：通过 Web 界面访问的 Chromium 浏览器（支持 Ingress）。
+- **[EasyTier](./easytier/DOCS.md)** 支持手动组网、Web 托管和 IPv4 子网代理。
 
 ## 支持
 

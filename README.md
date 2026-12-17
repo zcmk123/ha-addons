@@ -21,6 +21,7 @@ This repository contains Home Assistant add-ons maintained by DoubleBird.
 ## Available add-ons
 
 - **[Chromium](./chromium/README.md)**: Web-accessible Chromium browser (Ingress supported).
+- **[EasyTier](./easytier/DOCS.md)** Join a private EasyTier network from Home Assistant OS.
 
 ## Support
 

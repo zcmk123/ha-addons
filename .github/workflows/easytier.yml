@@ -1,0 +1,34 @@
+name: Test EasyTier
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check metadata and options
+        run: |
+          python3 -m venv .venv
+          .venv/bin/pip install PyYAML
+          .venv/bin/python -m unittest discover -s tests -v
+      - name: Build and verify virtual address in an isolated container
+        run: |
+          docker build -t easytier-test ./easytier
+          mkdir -p "$RUNNER_TEMP/et"
+          echo '{"mode":"manual","hostname":"haos","network_name":"isolated","network_secret":"dummy-ci-only","ipv4":"10.144.144.2","listen_port":11010}' > "$RUNNER_TEMP/et/options.json"
+          docker run -d --name et --network none --cap-add NET_ADMIN --device /dev/net/tun -v "$RUNNER_TEMP/et:/data" easytier-test
+          trap 'docker logs et; docker rm -f et' EXIT
+          for i in {1..30}; do
+            if docker exec et ip -4 -o addr | grep -F '10.144.144.2/'; then
+              sleep 2
+              docker exec et easytier-cli --version
+              exit 0
+            fi
+            sleep 1
+          done
+          exit 1
