@@ -43,6 +43,9 @@ async def migrate(session, url, db, device, opts):
                     config.get("network_secret") != opts["network_secret"]):
                 raise RuntimeError("Legacy network conversion failed")
             config["advanced_settings"] = True
+            # The native TOML parser abbreviates host routes. Keep explicit
+            # prefixes for the dashboard editor, including individual /32s.
+            config["proxy_cidrs"] = opts.get("proxy_networks") or []
             rows = conn.execute("SELECT network_config FROM user_running_network_configs "
                                 "WHERE user_id=1 AND device_id=?", (device,))
             if any(json.loads(row[0]).get("network_name") == opts["network_name"] for row in rows):

@@ -1,6 +1,7 @@
 """Run from the simulated Supervisor container, never from a live HA instance."""
 import hashlib
 import http.cookiejar
+import ipaddress
 import json
 import sys
 import uuid
@@ -63,7 +64,7 @@ path = f'/api/v1/machines/{as_uuid(info["machine_id"])}/networks/config/{as_uuid
 cfg = json.loads(request(path))
 assert cfg["network_name"] == "isolated"
 assert cfg["network_secret"] == "dummy-ci-only"
-assert cfg["proxy_cidrs"] == ["192.0.2.5/32"]
+assert [str(ipaddress.ip_network(c)) for c in cfg["proxy_cidrs"]] == ["192.0.2.5/32"]
 if stage == "import":
     assert cfg["virtual_ipv4"] == "10.144.144.2"
     cfg["virtual_ipv4"] = "10.144.144.9"
