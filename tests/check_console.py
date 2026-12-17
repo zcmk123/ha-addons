@@ -25,8 +25,12 @@ get("/api/v1/auth/login", json.dumps({
 for attempt in range(25):
     summary = json.loads(get("/api/v1/summary"))
     if summary.get("device_count") == 1:
-        print("Official dashboard login and device check passed")
-        break
+        machines = json.loads(get("/api/v1/machines"))["machines"]
+        info = machines[0].get("info") or {}
+        if info.get("running_network_instances"):
+            assert info["hostname"] == "haos"
+            print("Official dashboard shows the running network on haos")
+            break
     time.sleep(1)
 else:
     raise RuntimeError(f"Local node missing: {summary}")

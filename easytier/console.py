@@ -1,7 +1,7 @@
 """Local EasyTier web-embed process and Supervisor Ingress adapter."""
 import asyncio
 import hashlib
-import os
+import json
 from pathlib import Path
 import secrets
 import signal
@@ -102,7 +102,6 @@ def application(session, url=None, token=None, notice=None):
                 creds["username"] = token
             except ValueError:
                 raise web.HTTPBadRequest()
-            import json
             body = json.dumps(creds).encode()
             headers["Content-Type"] = "application/json"
         try:
@@ -148,7 +147,7 @@ async def supervise(env, password):
                     env["ET_CONFIG_SERVER"] = server
                     print("官方 Web 控制台已启动，登录用户名为 haos")
                 except Exception as exc:
-                    print("控制台启动失败，继续手动组网", type(exc).__name__)
+                    print("控制台启动失败，继续手动组网", str(exc) if isinstance(exc, RuntimeError) else type(exc).__name__)
                     notice = "控制台启动失败，请查看加载项日志。"
                     await terminate(children)
                     children.clear()
