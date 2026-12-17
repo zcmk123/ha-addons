@@ -3,6 +3,7 @@ import hashlib
 import http.cookiejar
 import json
 import sys
+import uuid
 import time
 from urllib.error import HTTPError
 from urllib.request import build_opener, HTTPCookieProcessor, Request
@@ -52,7 +53,13 @@ if stage == "fresh":
     print("Fresh install accepts empty options")
     sys.exit()
 assert len(ids) == 1
-path = f'/api/v1/machines/{info["machine_id"]}/networks/config/{ids[0]}'
+
+
+def as_uuid(parts):
+    return uuid.UUID(hex="".join(f"{parts['part'+str(i)]:08x}" for i in range(1,5)))
+
+
+path = f'/api/v1/machines/{as_uuid(info["machine_id"])}/networks/config/{as_uuid(ids[0])}'
 cfg = json.loads(request(path))
 assert cfg["network_name"] == "isolated"
 assert cfg["network_secret"] == "dummy-ci-only"
