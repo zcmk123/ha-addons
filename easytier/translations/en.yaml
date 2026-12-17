@@ -1,27 +1,31 @@
 configuration:
-  console_password:
-    name: Local dashboard password
-    description: Set at least 12 characters in manual mode. Restart and sign in as haos. Leave empty to disable.
-  mode:
-    name: Configuration mode
-    description: Choose manual settings or remote management via web.
   hostname:
-    name: Node name
-  network_name:
-    name: Network name
-  network_secret:
-    name: Network secret
-  ipv4:
-    name: Virtual IPv4 address
-    description: Leave blank for automatic assignment.
-  peers:
-    name: Initial peers
-    description: One URL per entry, e.g. tcp://vpn.example.com:11010.
-  proxy_networks:
-    name: Advertised IPv4 networks
-    description: Leave empty unless other members should reach LAN devices.
-  listen_port:
-    name: TCP and UDP port
+    name: Device name
+    description: Identifies this device.
+  mode:
+    name: Management mode
+    description: manual uses the local dashboard. web connects to a remote server.
+  console_password:
+    name: Optional dashboard password
+    description: Leave empty for Home Assistant admin access. Otherwise sign in as haos.
   config_server:
-    name: Web controller URL
-    description: Enter the complete connection URL without the -w flag.
+    name: Remote controller URL
+    description: Required only for web mode.
+  network_name:
+    name: Legacy · Network
+    description: One-time import only. Use Web UI for edits.
+  network_secret:
+    name: Legacy · Secret
+    description: One-time import only. Use Web UI for edits.
+  ipv4:
+    name: Legacy · IPv4
+    description: One-time import only. Use Web UI for edits.
+  peers:
+    name: Legacy · Peers
+    description: One-time import only. Use Web UI for edits.
+  proxy_networks:
+    name: Legacy · Proxies
+    description: One-time import only. Use Web UI for edits.
+  listen_port:
+    name: Legacy · Port
+    description: One-time import only. Use Web UI for edits.

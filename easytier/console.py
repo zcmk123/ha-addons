@@ -7,6 +7,9 @@ import secrets
 import signal
 import socket
 import sqlite3
+import time
+
+from .migrate import migrate
 
 from aiohttp import ClientSession, ClientError, DummyCookieJar, web
 from argon2 import PasswordHasher
@@ -77,21 +80,50 @@ async def backend(session, password, children, db=DB):
     raise RuntimeError("Dashboard startup timeout")
 
 
-def application(session, url=None, token=None, notice=None):
+def application(session, url=None, token=None, notice=None, auto_password=None):
+    # The browser never receives the generated password or the backend cookie.
+    login_lock = asyncio.Lock()
+    cookie_value, deadline = None, 0
+
+    async def local_cookie():
+        nonlocal cookie_value, deadline
+        async with login_lock:
+            if time.monotonic() >= deadline:
+                credentials = {"username": token, "password": hashlib.md5(
+                    auto_password.encode(), usedforsecurity=False).hexdigest()}
+                async with session.post(url + "/api/v1/auth/login", json=credentials,
+                                        timeout=10) as login:
+                    if login.status != 200 or "id" not in login.cookies:
+                        raise web.HTTPBadGateway(text="本机控制台登录失败")
+                    cookie_value = login.cookies["id"].value
+                    deadline = time.monotonic() + 3600 * 12
+            return cookie_value
+
     async def proxy(req):
-        if req.remote != SUPERVISOR:
+        if req.remote != SUPERVISOR or not req.headers.get("X-Remote-User-Id"):
             raise web.HTTPForbidden()
         if notice:
             return web.Response(text=notice, content_type="text/plain", charset="utf-8")
         if req.path == "/api_meta.js":
-            return web.Response(text=META, content_type="application/javascript",
+            meta = META
+            if auto_password:
+                meta += """
+localStorage.setItem('apiHost', btoa(base));
+if (!location.hash.startsWith('#/h/'))
+  history.replaceState(null, '', location.pathname + '#/h/' + btoa(base));
+"""
+            return web.Response(text=meta, content_type="application/javascript",
                                 headers={"Cache-Control": "no-store"})
         if req.path == "/api/v1/auth/password":
             raise web.HTTPForbidden(text="Change console_password in Home Assistant.")
         headers = {}
         if req.content_type:
             headers["Content-Type"] = req.headers.get("Content-Type", "application/octet-stream")
-        if "et_console" in req.cookies:
+        if auto_password and req.path.startswith("/api/"):
+            if req.path in {"/api/v1/auth/logout", "/api/v1/auth/login"}:
+                return web.json_response({})
+            headers["Cookie"] = "id=" + await local_cookie()
+        elif "et_console" in req.cookies:
             headers["Cookie"] = "id=" + req.cookies["et_console"]
         body = await req.read()
         if req.path == "/api/v1/auth/login" and req.method == "POST":
@@ -113,7 +145,7 @@ def application(session, url=None, token=None, notice=None):
                     "Referrer-Policy": "no-referrer",
                     "Content-Security-Policy": "connect-src 'self'; frame-ancestors 'self'",
                 })
-                if "id" in res.cookies:
+                if not auto_password and "id" in res.cookies:
                     cookie = res.cookies["id"]
                     result.set_cookie("et_console", cookie.value, httponly=True, samesite="Lax",
                                       path=req.headers.get("X-Ingress-Path", "/") or "/",
@@ -127,7 +159,7 @@ def application(session, url=None, token=None, notice=None):
     return app
 
 
-async def supervise(env, password):
+async def supervise(env, password, opts):
     stop = asyncio.Event()
     for sig in (signal.SIGTERM, signal.SIGINT):
         asyncio.get_running_loop().add_signal_handler(sig, stop.set)
@@ -136,22 +168,20 @@ async def supervise(env, password):
     async with ClientSession(cookie_jar=DummyCookieJar(), trust_env=False) as session:
         try:
             notice = None
-            url = token = None
+            url = token = auto_password = None
             if "ET_CONFIG_SERVER" in env:
                 notice = "正在使用外部 Web 托管。请登录已配置的外部控制台。"
-            elif not password:
-                notice = "在 EasyTier 配置中设置控制台密码（至少 12 位）并重启。登录用户名为 haos。"
             else:
+                auto_password = None if password else secrets.token_urlsafe(32)
+                url, token, server = await backend(session, password or auto_password, children)
                 try:
-                    url, token, server = await backend(session, password, children)
-                    env["ET_CONFIG_SERVER"] = server
-                    print("官方 Web 控制台已启动，登录用户名为 haos")
-                except Exception as exc:
-                    print("控制台启动失败，继续手动组网", str(exc) if isinstance(exc, RuntimeError) else type(exc).__name__)
-                    notice = "控制台启动失败，请查看加载项日志。"
-                    await terminate(children)
-                    children.clear()
-            runner = web.AppRunner(application(session, url, token, notice), access_log=None)
+                    await migrate(session, url, DB, env["ET_MACHINE_ID"], opts)
+                except Exception as error:
+                    print("旧网络导入失败，请检查旧参数。修正后重启可重试。", type(error).__name__)
+                env["ET_CONFIG_SERVER"] = server
+                print("官方 Web 控制台已启动", "使用 HA 管理员身份" if auto_password else "用户名 haos")
+            runner = web.AppRunner(application(session, url, token, notice, auto_password),
+                                   access_log=None)
             await runner.setup()
             try:
                 await web.TCPSite(runner, "0.0.0.0", INGRESS_PORT).start()

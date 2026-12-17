@@ -37,12 +37,17 @@ def settings(opts):
         return env
     if opts["mode"] != "manual":
         raise OptionError("未知配置模式")
+    return env
+
+
+def legacy_settings(opts):
+    env = settings(opts)
     for key in ("network_name", "network_secret"):
         value = opts.get(key, "")
         if not value.strip() or "\0" in value:
             raise OptionError("请填写网络名称和组网密钥")
         env["ET_" + key.upper()] = value
-    port = opts["listen_port"]
+    port = opts.get("listen_port", 11010)
     if type(port) is not int or not 1 <= port <= 65535:
         raise OptionError("监听端口无效")
     env["ET_LISTENERS"] = f"tcp://0.0.0.0:{port},udp://0.0.0.0:{port}"
@@ -79,14 +84,10 @@ def main():
     except (KeyError, TypeError, AttributeError, ValueError, OSError):
         sys.exit("配置读取失败，请检查 IPv4、代理网段及 /data 文件")
     clean = {k: v for k, v in os.environ.items() if not k.startswith("ET_")}
-    print("正在启动 EasyTier，配置模式为", "Web" if "ET_CONFIG_SERVER" in env else "手动")
-    from console import supervise
+    print("正在启动 EasyTier，配置模式为", "外部 Web" if "ET_CONFIG_SERVER" in env else "本机 Web")
+    from .console import supervise
     password = opts.get("console_password") or ""
-    if len(password) < 12:
-        if password:
-            print("控制台密码不足 12 位，暂不启动控制台")
-        password = ""
-    sys.exit(asyncio.run(supervise(clean | env, password)))
+    sys.exit(asyncio.run(supervise(clean | env, password, opts)))
 
 
 if __name__ == "__main__":

@@ -20,23 +20,34 @@ jobs:
         run: |
           docker build -t easytier-test ./easytier
           mkdir -p "$RUNNER_TEMP/et"
-          echo '{"mode":"manual","hostname":"haos","network_name":"isolated","network_secret":"dummy-ci-only","ipv4":"10.144.144.2","listen_port":11010,"console_password":"ci-console-test"}' > "$RUNNER_TEMP/et/options.json"
+          echo '{"mode":"manual","hostname":"haos","network_name":"isolated","network_secret":"dummy-ci-only","ipv4":"10.144.144.2","listen_port":11010,"proxy_networks":["192.0.2.5/32"]}' > "$RUNNER_TEMP/et/options.json"
           docker network create --subnet 172.30.32.0/24 et-net
           docker run -d --name et --network et-net --ip 172.30.32.3 --cap-add NET_ADMIN --device /dev/net/tun -v "$RUNNER_TEMP/et:/data" easytier-test
           trap 'docker logs et; docker rm -f et; docker network rm et-net' EXIT
           check_dashboard() {
-          for i in {1..30}; do
-            if docker exec et ip -4 -o addr | grep -F '10.144.144.2/'; then
-              sleep 2
-              docker exec et easytier-cli --version
-              docker exec et python -c "import http.client as h; c=h.HTTPConnection('127.0.0.1',18189); c.request('GET','/'); assert c.getresponse().status==403"
-              docker run --rm -i --network et-net --ip 172.30.32.2 --entrypoint python easytier-test - < tests/check_console.py
-              return 0
-            fi
+            for i in {1..45}; do
+              if docker exec et ip -4 -o addr | grep -F "$1/"; then
+                docker exec et python -c "import http.client as h; c=h.HTTPConnection('127.0.0.1',18189); c.request('GET','/',headers={'X-Remote-User-Id':'fake'}); assert c.getresponse().status==403"
+                docker run --rm -i --network et-net --ip 172.30.32.2 --entrypoint python easytier-test - "$2" < tests/check_console.py
+                return 0
+              fi
+              sleep 1
+            done
+            exit 1
+          }
+          check_dashboard 10.144.144.2 import
+          docker restart et
+          check_dashboard 10.144.144.9 edited
+          echo '{"mode":"manual","hostname":"haos","console_password":"ci-console-test"}' > "$RUNNER_TEMP/et/options.json"
+          docker restart et
+          check_dashboard 10.144.144.9 password
+          docker stop et
+          mkdir -p "$RUNNER_TEMP/new"
+          echo '{"mode":"manual","hostname":"haos"}' > "$RUNNER_TEMP/new/options.json"
+          docker rm et
+          docker run -d --name et --network et-net --ip 172.30.32.3 --cap-add NET_ADMIN --device /dev/net/tun -v "$RUNNER_TEMP/new:/data" easytier-test
+          for i in {1..25}; do
+            if docker exec et python -c "import socket; socket.create_connection(('127.0.0.1',18189))" 2>/dev/null; then break; fi
             sleep 1
           done
-          exit 1
-          }
-          check_dashboard
-          docker restart et
-          check_dashboard
+          docker run --rm -i --network et-net --ip 172.30.32.2 --entrypoint python easytier-test - fresh < tests/check_console.py

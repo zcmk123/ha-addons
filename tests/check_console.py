@@ -2,35 +2,65 @@
 import hashlib
 import http.cookiejar
 import json
+import sys
 import time
+from urllib.error import HTTPError
 from urllib.request import build_opener, HTTPCookieProcessor, Request
 
 base = 'http://172.30.32.3:18189'
 client = build_opener(HTTPCookieProcessor(http.cookiejar.CookieJar()))
+stage = sys.argv[1]
 
 
-def get(path, data=None):
-    request = Request(base + path, data, headers={
-        "X-Ingress-Path": "/", "Content-Type": "application/json"})
-    with client.open(request, timeout=5) as response:
+def request(path, data=None, method=None, identity=True):
+    headers = {"X-Ingress-Path": "/", "Content-Type": "application/json"}
+    if identity:
+        headers["X-Remote-User-Id"] = "admin-test"
+    req = Request(base + path, json.dumps(data).encode() if data else None,
+                  headers=headers, method=method)
+    with client.open(req, timeout=10) as response:
         return response.read()
 
 
-assert b"EasyTier Dashboard" in get("/")
-assert b"location.pathname" in get("/api_meta.js")
-get("/api/v1/auth/login", json.dumps({
-    "username": "haos",
-    "password": hashlib.md5(b"ci-console-test").hexdigest()
-}).encode())
-for attempt in range(25):
-    summary = json.loads(get("/api/v1/summary"))
-    if summary.get("device_count") == 1:
-        machines = json.loads(get("/api/v1/machines"))["machines"]
+try:
+    request("/", identity=False)
+except HTTPError as exc:
+    assert exc.code == 403
+else:
+    raise AssertionError("Missing Supervisor identity accepted")
+
+assert b"EasyTier Dashboard" in request("/")
+if stage == "password":
+    request("/api/v1/auth/login", {"username": "haos",
+            "password": hashlib.md5(b"ci-console-test").hexdigest()})
+else:
+    assert b"#/h/" in request("/api_meta.js")
+
+for attempt in range(35):
+    machines = json.loads(request("/api/v1/machines"))["machines"]
+    if machines:
         info = machines[0].get("info") or {}
-        if info.get("running_network_instances"):
-            assert info["hostname"] == "haos"
-            print("Official dashboard shows the running network on haos")
+        ids = info.get("running_network_instances") or []
+        if info and (ids or stage == "fresh"):
             break
     time.sleep(1)
 else:
-    raise RuntimeError(f"Local node missing: {summary}")
+    raise RuntimeError("Node or network missing")
+assert info["hostname"] == "haos"
+if stage == "fresh":
+    assert not ids
+    print("Fresh install accepts empty options")
+    sys.exit()
+assert len(ids) == 1
+path = f'/api/v1/machines/{info["machine_id"]}/networks/config/{ids[0]}'
+cfg = json.loads(request(path))
+assert cfg["network_name"] == "isolated"
+assert cfg["network_secret"] == "dummy-ci-only"
+assert cfg["proxy_cidrs"] == ["192.0.2.5/32"]
+if stage == "import":
+    assert cfg["virtual_ipv4"] == "10.144.144.2"
+    cfg["virtual_ipv4"] = "10.144.144.9"
+    request(path, {"config": cfg}, "PUT")
+else:
+    assert cfg["virtual_ipv4"] == "10.144.144.9"
+print("Web network verified", stage)

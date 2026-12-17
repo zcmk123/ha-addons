@@ -6,7 +6,7 @@ import unittest
 import yaml
 
 from easytier.fetch import extract
-from easytier.run import settings
+from easytier.run import settings, legacy_settings
 
 ROOT = Path(__file__).resolve().parents[1] / "easytier"
 CONFIG = yaml.safe_load((ROOT / "config.yaml").read_text())
@@ -18,17 +18,19 @@ WEB = dict(DEFAULTS, mode="web", config_server="udp://example.org:22020/test")
 
 class AddonTests(unittest.TestCase):
     def test_schema(self):
-        self.assertEqual(DEFAULTS.keys(), CONFIG["schema"].keys())
+        self.assertEqual(set(DEFAULTS), {"hostname", "mode", "config_server", "console_password"})
         for path in (ROOT / "translations").glob("*.yaml"):
-            self.assertEqual(DEFAULTS.keys(), yaml.safe_load(path.read_text())["configuration"].keys())
+            self.assertEqual(CONFIG["schema"].keys(), yaml.safe_load(path.read_text())["configuration"].keys())
 
     def test_empty_credentials(self):
-        for o in [DEFAULTS, dict(MANUAL, network_secret=" "), dict(DEFAULTS, mode="web")]:
+        self.assertEqual(settings(DEFAULTS), settings(MANUAL))
+        self.assertNotIn("ET_NETWORK_NAME", settings(DEFAULTS))
+        for o in [dict(DEFAULTS, mode="web")]:
             with self.assertRaises(ValueError):
                 settings(o)
 
     def test_manual(self):
-        env = settings(MANUAL)
+        env = legacy_settings(MANUAL)
         self.assertEqual(env["ET_DHCP"], "true")
         self.assertEqual(env["ET_NETWORK_SECRET"], MANUAL["network_secret"])
         self.assertEqual(env["ET_PEERS"], ",".join(MANUAL["peers"]))
@@ -36,7 +38,7 @@ class AddonTests(unittest.TestCase):
         self.assertNotIn("ET_CONFIG_SERVER", env)
 
     def test_fixed_ip(self):
-        env = settings(dict(MANUAL, ipv4="10.0.0.2", proxy_networks=["192.168.1.1/32"]))
+        env = legacy_settings(dict(MANUAL, ipv4="10.0.0.2", proxy_networks=["192.168.1.1/32"]))
         self.assertNotIn("ET_DHCP", env)
         self.assertEqual(env["ET_IPV4"], "10.0.0.2")
         self.assertEqual(env["ET_PROXY_NETWORKS"], "192.168.1.1/32")
@@ -47,7 +49,7 @@ class AddonTests(unittest.TestCase):
                       dict(proxy_networks=["0.0.0.0/0"]), dict(proxy_networks=["10.0.0.2/24"]),
                       dict(mode="other"), dict(hostname="a b")]:
             with self.subTest(patch=patch), self.assertRaises(ValueError):
-                settings(MANUAL | patch)
+                legacy_settings(MANUAL | patch)
 
     def test_web_ignores_manual_settings(self):
         env = settings(MANUAL | WEB | {"network_name": "ignored"})
