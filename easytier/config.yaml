@@ -1,5 +1,5 @@
 name: EasyTier
-version: "0.1.0"
+version: "0.2.0"
 slug: easytier
 url: https://github.com/zcmk123/ha-addons/tree/main/easytier
 description: Join an EasyTier private network from Home Assistant OS
@@ -7,9 +7,14 @@ arch: [amd64, aarch64]
 startup: services
 boot: manual
 host_network: true
+ingress: true
+ingress_port: 18189
+panel_icon: mdi:vpn
+panel_admin: true
 privileged: [NET_ADMIN, NET_RAW]
 devices: [/dev/net/tun]
 options:
+  console_password: ""
   mode: manual
   hostname: haos
   network_name: ""
@@ -20,6 +25,7 @@ options:
   listen_port: 11010
   config_server: ""
 schema:
+  console_password: password?
   mode: list(manual|web)
   hostname: str
   network_name: str?

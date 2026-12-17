@@ -1,4 +1,5 @@
 """Translate Supervisor options into EasyTier v2.6.4 environment variables."""
+import asyncio
 import ipaddress
 import json
 import os
@@ -46,7 +47,7 @@ def settings(opts):
         raise OptionError("监听端口无效")
     env["ET_LISTENERS"] = f"tcp://0.0.0.0:{port},udp://0.0.0.0:{port}"
     env["ET_DISABLE_UPNP"] = "true"
-    address = opts.get("ipv4", "").strip()
+    address = (opts.get("ipv4") or "").strip()
     if address:
         ipaddress.IPv4Interface(address)
         env["ET_IPV4"] = address
@@ -64,7 +65,9 @@ def settings(opts):
 
 def main():
     try:
-        env = settings(json.loads(Path("/data/options.json").read_text()))
+        os.umask(0o077)
+        opts = json.loads(Path("/data/options.json").read_text())
+        env = settings(opts)
         if not Path("/dev/net/tun").is_char_device():
             sys.exit("未找到 /dev/net/tun，请检查设备映射")
         identity = Path("/data/machine-id")
@@ -77,7 +80,13 @@ def main():
         sys.exit("配置读取失败，请检查 IPv4、代理网段及 /data 文件")
     clean = {k: v for k, v in os.environ.items() if not k.startswith("ET_")}
     print("正在启动 EasyTier，配置模式为", "Web" if "ET_CONFIG_SERVER" in env else "手动")
-    os.execvpe("easytier-core", ["easytier-core"], clean | env)
+    from console import supervise
+    password = opts.get("console_password") or ""
+    if len(password) < 12:
+        if password:
+            print("控制台密码不足 12 位，暂不启动控制台")
+        password = ""
+    sys.exit(asyncio.run(supervise(clean | env, password)))
 
 
 if __name__ == "__main__":

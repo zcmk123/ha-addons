@@ -1,4 +1,7 @@
 configuration:
+  console_password:
+    name: 本机控制台密码
+    description: 手动模式下设置至少 12 位密码，重启后通过打开 Web UI 登录，用户名 haos。留空关闭。
   mode:
     name: 配置模式
     description: manual 使用下方手动参数，web 使用控制台下发的网络配置。

@@ -1,4 +1,7 @@
 configuration:
+  console_password:
+    name: Local dashboard password
+    description: Set at least 12 characters in manual mode. Restart and sign in as haos. Leave empty to disable.
   mode:
     name: Configuration mode
     description: Choose manual settings or remote management via web.

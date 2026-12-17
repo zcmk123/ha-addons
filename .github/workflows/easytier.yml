@@ -16,17 +16,20 @@ jobs:
           python3 -m venv .venv
           .venv/bin/pip install PyYAML
           .venv/bin/python -m unittest discover -s tests -v
-      - name: Build and verify virtual address in an isolated container
+      - name: Build and verify virtual address and local web console
         run: |
           docker build -t easytier-test ./easytier
           mkdir -p "$RUNNER_TEMP/et"
-          echo '{"mode":"manual","hostname":"haos","network_name":"isolated","network_secret":"dummy-ci-only","ipv4":"10.144.144.2","listen_port":11010}' > "$RUNNER_TEMP/et/options.json"
-          docker run -d --name et --network none --cap-add NET_ADMIN --device /dev/net/tun -v "$RUNNER_TEMP/et:/data" easytier-test
-          trap 'docker logs et; docker rm -f et' EXIT
+          echo '{"mode":"manual","hostname":"haos","network_name":"isolated","network_secret":"dummy-ci-only","ipv4":"10.144.144.2","listen_port":11010,"console_password":"ci-console-test"}' > "$RUNNER_TEMP/et/options.json"
+          docker network create --subnet 172.30.32.0/24 et-net
+          docker run -d --name et --network et-net --ip 172.30.32.3 --cap-add NET_ADMIN --device /dev/net/tun -v "$RUNNER_TEMP/et:/data" easytier-test
+          trap 'docker logs et; docker rm -f et; docker network rm et-net' EXIT
           for i in {1..30}; do
             if docker exec et ip -4 -o addr | grep -F '10.144.144.2/'; then
               sleep 2
               docker exec et easytier-cli --version
+              docker exec et python -c "import http.client as h; c=h.HTTPConnection('127.0.0.1',18189); c.request('GET','/'); assert c.getresponse().status==403"
+              docker run --rm -i --network et-net --ip 172.30.32.2 --entrypoint python easytier-test - < tests/check_console.py
               exit 0
             fi
             sleep 1

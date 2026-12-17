@@ -7,6 +7,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends iproute2 ca-cer
     && rm -rf /var/lib/apt/lists/*
 COPY --from=fetch /out/ /usr/local/bin/
 RUN easytier-core --version && easytier-cli --version
-COPY run.py /run.py
+RUN pip install --no-cache-dir aiohttp==3.14.5 argon2-cffi==25.1.0
+COPY run.py console.py /
 WORKDIR /data
 ENTRYPOINT ["python", "-u", "/run.py"]

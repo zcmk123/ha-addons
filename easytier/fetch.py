@@ -18,7 +18,7 @@ def extract(data, arch, dest):
         raise ValueError("EasyTier release checksum mismatch")
     dest.mkdir(exist_ok=True)
     with zipfile.ZipFile(io.BytesIO(data)) as archive:
-        for name in ("easytier-core", "easytier-cli"):
+        for name in ("easytier-core", "easytier-cli", "easytier-web-embed"):
             target = dest / name
             target.write_bytes(archive.read(f"easytier-linux-{arch}/{name}"))
             target.chmod(0o755)
