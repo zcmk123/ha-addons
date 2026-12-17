@@ -68,7 +68,12 @@ assert [str(ipaddress.ip_network(c)) for c in cfg["proxy_cidrs"]] == ["192.0.2.5
 if stage == "import":
     assert cfg["virtual_ipv4"] == "10.144.144.2"
     cfg["virtual_ipv4"] = "10.144.144.9"
+    # The official editor stops the active network before editing it.
+    # Save alone creates a disabled entry. Save and start re-enables it.
+    state_path = path.replace("/config/", "/")
+    request(state_path, {"disabled": True}, "PUT")
     request(path, {"config": cfg}, "PUT")
+    request(state_path, {"disabled": False}, "PUT")
 else:
     assert cfg["virtual_ipv4"] == "10.144.144.9"
 print("Web network verified", stage)
